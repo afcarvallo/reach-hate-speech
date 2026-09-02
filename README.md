@@ -1,4 +1,4 @@
-# REACH: Target-group and Justification enrichment for hate-speech intent classification
+# REACH: Reasoning-Enriched Agent Context for Hate Speech Intent Classification
 
 REACH classifies the **intent** behind a piece of hate speech (`derogation`,
 `animosity`, `dehumanization`, `threatening`, `support`, or `none`) by first

@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "reach"
 version = "0.1.0"
-description = "Target-group and Justification enrichment for hate-speech intent classification"
+description = "REACH: Reasoning-Enriched Agent Context for Hate Speech Intent Classification"
 readme = "README.md"
 requires-python = ">=3.9"
 

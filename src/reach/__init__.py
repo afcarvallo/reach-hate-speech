@@ -1,3 +1,3 @@
-"""REACH: Target-group and Justification enrichment for hate-speech intent classification."""
+"""REACH: Reasoning-Enriched Agent Context for Hate Speech Intent Classification."""
 
 __version__ = "0.1.0"
