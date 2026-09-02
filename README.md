@@ -163,15 +163,3 @@ Results table above without training anything.
 ```bash
 scripts/run_pipeline.sh dh      # or: scripts/run_pipeline.sh plead
 ```
-
-## Citation
-
-If you use this code, the datasets, or the models, please cite:
-
-```bibtex
-@inproceedings{carvallo2026reach,
-  title     = {REACH: Target-group and Justification Enrichment for Hate Speech Intent Classification},
-  author    = {Carvallo, Andr\'{e}s},
-  year      = {2026}
-}
-```
