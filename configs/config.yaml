@@ -1,0 +1,32 @@
+# Default configuration for the REACH pipeline. All values here can be
+# overridden by the corresponding CLI flag on each script.
+
+enrichment:
+  model: gpt-4o          # OpenAI chat-completions model used for the 5 intent-specialist prompts
+  workers: 10             # concurrent requests
+  checkpoint_every: 200   # rows between incremental CSV saves
+
+training:
+  base_model: allenai/longformer-base-4096
+  max_length: 1024
+  epochs: 4
+  train_batch_size: 4
+  eval_batch_size: 4
+  gradient_accumulation_steps: 4
+  learning_rate: 2e-5
+  warmup_ratio: 0.1
+  weight_decay: 0.01
+  eval_split_ratio: 0.1   # held out from train for eval-during-training
+  seed: 42
+
+evaluation:
+  batch_size: 8
+  max_length: 1024
+
+datasets:
+  dh:
+    hf_dataset_repo: afcarvallo/reach-dh
+    hf_model_repo: afcarvallo/reach-dh-longformer
+  plead:
+    hf_dataset_repo: afcarvallo/reach-plead
+    hf_model_repo: afcarvallo/reach-plead-longformer

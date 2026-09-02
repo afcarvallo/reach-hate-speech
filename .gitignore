@@ -1,0 +1,17 @@
+.env
+__pycache__/
+*.pyc
+.DS_Store
+
+# generated data / model artifacts (fetched or produced by the pipeline)
+data/
+models/
+*.csv
+!configs/*.yaml
+
+# common editor/venv cruft
+.vscode/
+.idea/
+venv/
+.venv/
+*.egg-info/
