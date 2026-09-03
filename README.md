@@ -143,6 +143,15 @@ size rather than a guaranteed bit-for-bit reproduction of the checkpoints
 published on the Hub (the original training configuration was not
 preserved).
 
+**No GPU handy?** [`notebooks/train_on_colab.ipynb`](notebooks/train_on_colab.ipynb)
+runs this same step end-to-end on a free Colab GPU and publishes the
+resulting checkpoint straight to the Hub -
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/afcarvallo/reach-hate-speech/blob/main/notebooks/train_on_colab.ipynb).
+It also verifies the checkpoint isn't truncated (with `safetensors.safe_open`)
+both before and after publishing - do this for any checkpoint you publish,
+large-file transfers (e.g. through a Drive re-upload) can silently produce
+a `model.safetensors` that looks complete but fails to load.
+
 ### 4. Evaluate on the enriched test set
 
 ```bash
