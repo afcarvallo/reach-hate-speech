@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Adjudication of disagreements</title>
+<style>
+  :root { --bg:#f7f7f5; --card:#fff; --ink:#222; --mute:#666; --line:#ddd; --acc:#2f5fb3; --sel:#e3ecfb; --dis:#fdf0e1; --disb:#d98a2b; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.5 system-ui, -apple-system, Segoe UI, sans-serif; background:var(--bg); color:var(--ink); }
+  header { display:flex; gap:16px; align-items:center; padding:10px 20px; background:var(--card); border-bottom:1px solid var(--line); position:sticky; top:0; z-index:1; }
+  .bar { flex:1; height:8px; background:#eee; border-radius:4px; overflow:hidden; }
+  .bar > i { display:block; height:100%; background:var(--acc); width:0; }
+  main { max-width:960px; margin:20px auto; padding:0 16px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:18px 20px; margin-bottom:14px; }
+  .label { font-size:12px; text-transform:uppercase; letter-spacing:.05em; color:var(--mute); margin-bottom:4px; }
+  .msg { white-space:pre-wrap; font-size:16px; }
+  .tag { display:inline-block; padding:2px 10px; border-radius:12px; background:var(--sel); color:var(--acc); font-weight:600; }
+  table { width:100%; border-collapse:collapse; }
+  th, td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { font-size:12px; text-transform:uppercase; letter-spacing:.05em; color:var(--mute); font-weight:600; }
+  tr.dis td { background:var(--dis); }
+  tr.dis td:first-child { border-left:3px solid var(--disb); }
+  .opts { display:flex; flex-wrap:wrap; gap:6px; }
+  .opts label { border:1px solid var(--line); border-radius:6px; padding:4px 10px; cursor:pointer; user-select:none; background:#fff; }
+  .opts input { display:none; }
+  .opts label:has(input:checked) { background:var(--sel); border-color:var(--acc); color:var(--acc); font-weight:600; }
+  .cm { color:#444; font-style:italic; white-space:pre-wrap; }
+  textarea { width:100%; min-height:50px; font:inherit; padding:8px; border:1px solid var(--line); border-radius:6px; }
+  .nav { display:flex; gap:10px; justify-content:space-between; align-items:center; }
+  button { font:inherit; padding:8px 18px; border-radius:6px; border:1px solid var(--acc); background:var(--acc); color:#fff; cursor:pointer; }
+  button.ghost { background:#fff; color:var(--acc); }
+  button:disabled { opacity:.4; cursor:default; }
+  select, input[type=text] { font:inherit; padding:7px; border:1px solid var(--line); border-radius:6px; width:100%; margin:4px 0 12px; }
+  .hint { color:var(--mute); font-size:13px; }
+  .warn { color:#a33; }
+  .done { color:#2a7a3a; font-weight:600; }
+  #setup { max-width:480px; margin:60px auto; }
+</style>
+</head>
+<body>
+<div id="setup" class="card">
+  <b>Adjudication of disagreements</b>
+  <p class="hint">Choose the two annotators to compare. Only items both have finished and that differ on at least one question are shown. The adjudicator must be a third person.</p>
+  <div class="label">Annotator A</div><select id="a"></select>
+  <div class="label">Annotator B</div><select id="b"></select>
+  <div class="label">Your name (adjudicator)</div><input id="adj" type="text" placeholder="e.g. your first name">
+  <button id="go">Load disagreements</button>
+  <p id="err" class="warn"></p>
+</div>
+
+<div id="app" hidden>
+<header><b>Adjudication</b><span id="pair" class="hint"></span><div class="bar"><i id="prog"></i></div><span id="count" class="hint"></span></header>
+<main>
+  <p id="summary" class="hint"></p>
+  <div id="empty" class="card" hidden>No disagreements to adjudicate for this pair (yet).</div>
+  <div id="item" hidden>
+    <div class="card">
+      <div class="label">Message <span id="iid" class="hint"></span></div>
+      <div id="text" class="msg"></div>
+    </div>
+    <div class="card">
+      <div class="label">Predicted intent</div>
+      <div><span id="intent" class="tag"></span></div>
+      <div class="label" style="margin-top:12px">Rationale shown to the user</div>
+      <div id="rat"></div>
+      <div class="label" style="margin-top:12px">Target group shown</div>
+      <div id="grp"></div>
+    </div>
+    <div class="card">
+      <table>
+        <thead><tr><th>Question</th><th id="ha"></th><th id="hb"></th><th>Final label</th></tr></thead>
+        <tbody id="rows"></tbody>
+        <tr><td>Comments</td><td id="ca" class="cm"></td><td id="cb" class="cm"></td><td></td></tr>
+      </table>
+      <div class="label" style="margin-top:12px">Adjudication note (optional)</div>
+      <textarea id="note"></textarea>
+    </div>
+    <div class="nav">
+      <button id="prev" class="ghost">&larr; Previous</button>
+      <span id="status" class="hint">Highlighted rows are the disagreements. Agreed rows are pre-filled.</span>
+      <button id="next">Save &amp; next &rarr;</button>
+    </div>
+    <p class="nav"><button id="jump" class="ghost">Go to first pending</button><button id="reload" class="ghost">Reload disagreements</button></p>
+  </div>
+</main>
+</div>
+
+<script>
+const OPTS = { faithful: ["yes", "partly", "no"], intent_correct: ["yes", "no", "unsure"], group_correct: ["yes", "partly", "no", "na"] };
+const QLAB = { faithful: "Q1 Rationale faithful", intent_correct: "Q2 Intent correct", group_correct: "Q3 Group correct" };
+let A, B, ADJ, items = [], i = 0;
+const $ = (id) => document.getElementById(id);
+
+async function setup() {
+  const list = await (await fetch("/api/annotators")).json();
+  if (list.length < 2) { $("err").textContent = "At least two annotators must have saved answers."; }
+  for (const sel of ["a", "b"]) $(sel).innerHTML = list.map((x) => `<option value="${x.id}">${x.id} (${x.done}/${x.total})</option>`).join("");
+  if (list.length > 1) $("b").selectedIndex = 1;
+  $("adj").value = localStorage.getItem("adjudicator") || "";
+}
+
+async function load() {
+  A = $("a").value; B = $("b").value;
+  // Any name works, converted as on the annotation page: "María José" -> "maria_jose".
+  ADJ = $("adj").value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase()
+    .replace(/\s+/g, "_").replace(/[^a-z0-9_-]/g, "").slice(0, 32);
+  $("adj").value = ADJ;
+  if (!A || !B || A === B) { $("err").textContent = "Choose two different annotators."; return; }
+  if (!/^[a-z0-9_-]{2,32}$/.test(ADJ)) { $("err").textContent = "Please enter a name of at least two letters."; return; }
+  if (ADJ === A || ADJ === B) { $("err").textContent = "The adjudicator must not be one of the two annotators."; return; }
+  const r = await fetch(`/api/disagreements?a=${encodeURIComponent(A)}&b=${encodeURIComponent(B)}`);
+  const d = await r.json();
+  if (!r.ok) { $("err").textContent = d.error; return; }
+  localStorage.setItem("adjudicator", ADJ);
+  items = d.items;
+  $("setup").hidden = true; $("app").hidden = false;
+  $("pair").textContent = `${A} vs ${B} · adjudicator ${ADJ}`;
+  $("summary").textContent = `${d.both} of ${d.total} items finished by both; ${items.length} differ on at least one question.`;
+  $("empty").hidden = items.length > 0; $("item").hidden = items.length === 0;
+  if (items.length) { i = firstPending(); show(); }
+  progress();
+}
+const firstPending = () => { const k = items.findIndex((it) => !it.adjudication); return k < 0 ? 0 : k; };
+
+function progress() {
+  const n = items.filter((it) => it.adjudication).length;
+  $("count").innerHTML = items.length && n === items.length ? `<span class="done">all ${n} adjudicated</span>` : `${n} / ${items.length} adjudicated`;
+  $("prog").style.width = items.length ? `${(100 * n) / items.length}%` : "0";
+}
+
+function show() {
+  const it = items[i], a = it.answers[A], b = it.answers[B], fin = it.adjudication || {};
+  $("iid").textContent = `#${i + 1} of ${items.length}${it.adjudication ? " · adjudicated" : ""}`;
+  $("text").textContent = it.text; $("intent").textContent = it.predicted_intent;
+  $("rat").textContent = it.rationale; $("grp").textContent = it.group || "(none shown)";
+  $("ha").textContent = A; $("hb").textContent = B;
+  $("rows").innerHTML = Object.keys(OPTS).map((q) => {
+    const dis = it.diff.includes(q);
+    const cur = fin[q] || (dis ? "" : a[q]);
+    const opts = OPTS[q].map((v) => `<label><input type="radio" name="${q}" value="${v}" ${v === cur ? "checked" : ""}>${v}</label>`).join("");
+    return `<tr class="${dis ? "dis" : ""}"><td>${QLAB[q]}</td><td>${a[q]}</td><td>${b[q]}</td><td><div class="opts">${opts}</div></td></tr>`;
+  }).join("");
+  $("ca").textContent = a.comment || "—"; $("cb").textContent = b.comment || "—";
+  $("note").value = fin.comment || "";
+  $("prev").disabled = i === 0;
+  window.scrollTo(0, 0);
+}
+
+async function save() {
+  const it = items[i];
+  const body = { adjudicator: ADJ, a: A, b: B, id: it.id, comment: $("note").value };
+  for (const q of Object.keys(OPTS)) {
+    body[q] = (document.querySelector(`input[name=${q}]:checked`) || {}).value;
+    if (!body[q]) { $("status").textContent = `Choose a final label for ${QLAB[q]}.`; return false; }
+  }
+  const r = await fetch("/api/adjudicate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const d = await r.json();
+  if (!r.ok) { $("status").textContent = d.error; return false; }
+  it.adjudication = body; $("status").textContent = "Saved."; progress();
+  return true;
+}
+
+$("go").onclick = load;
+$("next").onclick = async () => { if (await save()) { if (i < items.length - 1) { i++; show(); } else { show(); $("status").textContent = "Last item saved."; } } };
+$("prev").onclick = () => { if (i > 0) { i--; show(); } };
+$("jump").onclick = () => { i = firstPending(); show(); };
+$("reload").onclick = load;
+setup();
+</script>
+</body>
+</html>

@@ -24,14 +24,22 @@ classifier pipeline only.
 
 ## Results
 
-Weighted F1 of the supervised T+G+J classifier trained by this pipeline,
+Results of the supervised T+G+J classifier reported in the revised paper (mean of three training seeds),
 on the DH ([DynaHate](https://github.com/bvidgen/Dynamically-Generated-Hate-Speech-Dataset))
 and [PLEAD](https://aclanthology.org/2022.emnlp-main.653/) test sets:
 
 | Dataset | Accuracy | Macro F1 | Weighted F1 |
 |---|---|---|---|
-| DH    | 0.80 | 0.65 | 0.79 |
-| PLEAD | 0.76 | 0.74 | 0.75 |
+| DH    | 0.80 | 0.63 | 0.79 |
+| PLEAD | 0.73 | 0.72 | 0.73 |
+
+Trained on DH or PLEAD and evaluated without adaptation on two independent corpora, the classifier reaches 0.90 and
+0.89 weighted F1 on CAD and 0.72 on EDOS (see [`revision/`](revision/README.md)).
+
+## Revision material
+
+Code, configurations, the CAD and EDOS test sets with specialist outputs, and the anonymized human assessment added
+for the journal revision are in [`revision/`](revision/README.md).
 
 ## Repository structure
 
@@ -73,9 +81,11 @@ slower.
 The published datasets and models on the Hugging Face Hub
 ([`afcarvallo/reach-dh`](https://huggingface.co/datasets/afcarvallo/reach-dh),
 [`afcarvallo/reach-plead`](https://huggingface.co/datasets/afcarvallo/reach-plead),
+[`afcarvallo/reach-cad`](https://huggingface.co/datasets/afcarvallo/reach-cad),
+[`afcarvallo/reach-edos`](https://huggingface.co/datasets/afcarvallo/reach-edos),
 [`afcarvallo/reach-dh-longformer`](https://huggingface.co/afcarvallo/reach-dh-longformer),
 [`afcarvallo/reach-plead-longformer`](https://huggingface.co/afcarvallo/reach-plead-longformer))
-are derived from the DynaHate and PLEAD research datasets. Check their
+are derived from the DynaHate, PLEAD, CAD (CC BY 4.0), and EDOS (CC0) research datasets. Check their
 original licenses/usage terms before redistributing the enriched data
 further. The code in this repository is MIT-licensed (see `LICENSE`).
 
