@@ -29,7 +29,7 @@ datasets above.
 
 ## Code (`code/`)
 
-All scripts read and write under `$RX`; Slurm jobs are in `code/slurm/`. Training uses seeds 42, 43, and 44.
+All scripts read and write under `$RX`. Training uses seeds 42, 43, and 44.
 
 | Script | Purpose | Reviewer comment |
 |---|---|---|
