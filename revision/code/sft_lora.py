@@ -1,8 +1,8 @@
-"""SFT con LoRA para internalizar el codebook (destilación de los especialistas GPT-4o).
+"""LoRA SFT to internalize the codebook (distillation of the GPT-4o specialists).
 
-La pérdida se calcula solo sobre la respuesta del asistente (el JSON); el prompt queda
-enmascarado. El adaptador final queda en <output_dir>/adapter y se sirve con vLLM
-(enrich_vllm.py --lora). Retoma desde el último checkpoint si el job se corta.
+The loss is computed only on the assistant answer (the JSON); the prompt is masked. The
+final adapter is saved in <output_dir>/adapter and served with vLLM (enrich_vllm.py --lora).
+Resumes from the last checkpoint if the job stops.
 
   python sft_lora.py --data $RX/sft/ft_intent.jsonl --output_dir $RX/models/student_intent
 """
@@ -30,7 +30,7 @@ class ChatSFT(torch.utils.data.Dataset):
             full = tok.apply_chat_template(msgs, tokenize=False)
             p_ids = tok(prompt, add_special_tokens=False)["input_ids"]
             f_ids = tok(full, add_special_tokens=False)["input_ids"]
-            assert f_ids[:len(p_ids)] == p_ids, "la plantilla de chat no es prefijo-consistente"
+            assert f_ids[:len(p_ids)] == p_ids, "the chat template is not prefix-consistent"
             if len(f_ids) > max_len:
                 self.truncated += 1
                 f_ids = f_ids[:max_len]
@@ -50,8 +50,8 @@ def main():
     ap.add_argument("--output_dir", required=True)
     ap.add_argument("--base_model", default="meta-llama/Llama-3.1-8B-Instruct")
     ap.add_argument("--max_len", type=int, default=1024)
-    ap.add_argument("--max_examples", type=int, default=None, help="Recorte para pruebas.")
-    ap.add_argument("--max_steps", type=int, default=-1, help="Solo para pruebas.")
+    ap.add_argument("--max_examples", type=int, default=None, help="Truncation for testing.")
+    ap.add_argument("--max_steps", type=int, default=-1, help="Testing only.")
     ap.add_argument("--epochs", type=float, default=1.0)
     ap.add_argument("--lr", type=float, default=2e-4)
     ap.add_argument("--batch_size", type=int, default=16)

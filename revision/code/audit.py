@@ -1,16 +1,16 @@
-"""Análisis de la revisión TCSS (sin GPU): responde a los puntos de R1 y R3 que no requieren entrenar.
+"""Revision analyses that need no GPU: answers the R1 and R3 points that do not require training.
 
-  A1 solapamiento DH <-> PLEAD (texto exacto normalizado y familias original-perturbación), ambas direcciones,
-     más las listas de exclusión para la transferencia en familias disjuntas            -> R3.1
-  A3 clasificador aprendido sobre los 5 veredictos + 5 confianzas (LR y GBM)            -> R3.4
-  A4 PLEAD a 5 etiquetas (derogation+animosity fusionadas): exactitud = micro-F1, M-F1, W-F1 -> R3.2
-  A5 veredicto del especialista seleccionado vs etiqueta final; exactitud por nº de veredictos
-     positivos; desacuerdo entre los grupos extraídos                                   -> R3.5, R1.3
-  A6 consistencia entre 5 corridas de GPT-4o en DH test (kappa de Fleiss, unanimidad, similitud TF-IDF) -> R1.1
-  A7 bootstrap pareado (10.000) y McNemar para las comparaciones principales; IC por clase -> R1.6, R3.6
-  A8 tokens reales de los prompts de los especialistas con el tokenizador de GPT-4o (o200k) -> R1.2, R3.3
+  A1 DH <-> PLEAD overlap (exact normalized text and original-perturbation families), both directions,
+     plus the exclusion lists for transfer on disjoint families                         -> R3.1
+  A3 classifier learned on the 5 verdicts + 5 confidences (LR and GBM)                  -> R3.4
+  A4 PLEAD with 5 labels (derogation+animosity merged): accuracy = micro-F1, M-F1, W-F1 -> R3.2
+  A5 verdict of the selected specialist vs final label; accuracy by number of positive
+     verdicts; disagreement between the extracted groups                                -> R3.5, R1.3
+  A6 consistency across 5 GPT-4o runs on DH test (Fleiss' kappa, unanimity, TF-IDF similarity) -> R1.1
+  A7 paired bootstrap (10,000) and McNemar for the main comparisons; per-class CIs      -> R1.6, R3.6
+  A8 actual token counts of the specialist prompts with the GPT-4o tokenizer (o200k)    -> R1.2, R3.3
 
-Lee $RX/data/gpt4o y $RX/preds; escribe $RX/audit/. Corre en CPU.
+Reads $RX/data/gpt4o and $RX/preds; writes $RX/audit/. Runs on CPU.
 """
 
 from __future__ import annotations
@@ -75,8 +75,8 @@ def save(df: pd.DataFrame, name: str):
 D = {k: load(*k) for k in FILES}
 
 # ----------------------------------------------------------------------------- A1
-# Familias: DH enlaza cada perturbación con su original (acl.id.matched). Unión-búsqueda sobre todas las aristas;
-# los qid de PLEAD son acl.id de DH. Posts sin arista quedan como su propia familia.
+# Families: DH links each perturbation to its original (acl.id.matched). Union-find over all edges;
+# PLEAD qids are DH acl.ids. Posts with no edge form their own family.
 parent: dict[str, str] = {}
 
 
@@ -102,7 +102,7 @@ for split in ("train", "test"):
             union(a, b.strip())
 for k, d in D.items():
     d["fam"] = d["id"].map(find)
-    # También el texto exacto une familias (un mismo post con dos ids)
+    # Identical text also joins families (the same post under two ids)
 key2fam: dict[str, str] = {}
 for d in D.values():
     for kk, f in zip(d["k"], d["fam"]):
@@ -127,14 +127,14 @@ for tgt, src in pairs:
 save(pd.DataFrame(rows), "A1_overlap.csv")
 SUMMARY["A1"] = rows
 
-# Listas de exclusión para transferencia disjunta: quitar del train fuente toda familia presente en el test destino.
+# Exclusion lists for disjoint transfer: drop from the source train set every family present in the target test set.
 for src, tgt in [(("dh", "train"), ("plead", "test")), (("plead", "train"), ("dh", "test"))]:
     a, b = D[src], D[tgt]
     drop = a["fam"].isin(set(b["fam"])) | a["k"].isin(set(b["k"]))
     keep = a.loc[~drop].drop(columns=["k", "id", "fam"] + [c for c in a.columns if c.startswith(("v_", "c_"))])
     path = os.path.join(OUT, f"{src[0]}_train_disjoint_from_{tgt[0]}_test.csv")
     keep.to_csv(path, index=False)
-    # Y el test destino restringido a familias sin ninguna presencia en el train fuente completo
+    # And the target test set restricted to families absent from the full source train set
     clean = b.loc[~(b["fam"].isin(set(a["fam"])) | b["k"].isin(set(a["k"])))]
     clean.drop(columns=["k", "id", "fam"] + [c for c in b.columns if c.startswith(("v_", "c_"))]).to_csv(
         os.path.join(OUT, f"{tgt[0]}_test_unseen_by_{src[0]}_train.csv"), index=False)
@@ -149,7 +149,7 @@ rows = []
 for ds in ("dh", "plead"):
     tr, te = D[(ds, "train")], D[(ds, "test")]
     Xtr, Xte = tr[FEATS].values, te[FEATS].values
-    # Confianza con signo: la confianza es sobre el veredicto emitido
+    # Signed confidence: the confidence refers to the verdict given
     Xtr2 = np.hstack([Xtr, (2 * tr[FEATS[:5]].values - 1) * tr[FEATS[5:]].values])
     Xte2 = np.hstack([Xte, (2 * te[FEATS[:5]].values - 1) * te[FEATS[5:]].values])
     models = {
@@ -165,7 +165,7 @@ for ds in ("dh", "plead"):
 save(pd.DataFrame(rows), "A3_verdict_classifier.csv")
 SUMMARY["A3"] = rows
 
-# ----------------------------------------------------------------------------- predicciones del Longformer
+# ----------------------------------------------------------------------------- Longformer predictions
 PRED = os.path.join(RX, "preds")
 
 
@@ -200,7 +200,7 @@ rows, rows_n, rows_g = [], [], []
 for ds in ("dh", "plead"):
     te = D[(ds, "test")]
     npos = te[[f"v_{i}" for i in INTENTS]].sum(1)
-    # grupos: distintos entre especialistas con grupo no nulo
+    # groups: distinct across specialists with a non-null group
     tg = te[[f"target_group_{i}" for i in INTENTS]].astype(str).map(norm)
     tg = tg.where(~tg.isin(["nan", "none", "null", "", "n/a"]))
     ndist = tg.apply(lambda r: len(set(r.dropna())), axis=1)
@@ -217,7 +217,7 @@ for ds in ("dh", "plead"):
                                                   / max(1, (ab & (p["pred"] == p["type"])).sum()), 1)})
         corr = (p["pred"] == p["type"]).values
         for b_, mask in {"0": npos == 0, "1": npos == 1, ">=2": npos >= 2}.items():
-            # cuando hay >=2 positivos: ¿la etiqueta final es uno de los positivos?
+            # with >=2 positives: is the final label one of the positives?
             among = np.nan
             if b_ == ">=2":
                 m2 = mask.values & (p["pred"] != "none").values
@@ -316,7 +316,7 @@ for ds in ("dh", "plead"):
 save(pd.DataFrame(rows), "A7_paired_bootstrap.csv")
 SUMMARY["A7"] = rows
 
-# IC por clase (bootstrap sobre ítems, semilla 42) + media/d.e. por clase sobre las 3 semillas
+# Per-class CI (bootstrap over items, seed 42) + per-class mean/s.d. over the 3 seeds
 rows = []
 for ds in ("dh", "plead"):
     y = D[(ds, "test")]["type"].values
@@ -345,7 +345,7 @@ try:
             te = D[(ds, split)]
             user = te["text"].map(lambda t: len(enc.encode(build_user_prompt(t))))
             sys_tok = {i: len(enc.encode(SYSTEM_PROMPTS[i])) for i in INTENTS}
-            # salida: el JSON guardado de cada especialista
+            # output: the stored JSON of each specialist
             out_tok = sum(te[f"{i}_output"].fillna("").astype(str).map(lambda s: len(enc.encode(s))) for i in INTENTS)
             rows.append({"dataset": ds, "split": split, "n_msgs": len(te),
                          "system_tokens_5_specialists": sum(sys_tok.values()),
@@ -358,7 +358,7 @@ try:
     save(pd.DataFrame(rows), "A8_gpt4o_tokens.csv")
     SUMMARY["A8"] = rows
 except Exception as e:  # noqa: BLE001
-    print("A8 falló:", repr(e), flush=True)
+    print("A8 failed:", repr(e), flush=True)
     SUMMARY["A8"] = f"failed: {e!r}"
 
 json.dump(SUMMARY, open(os.path.join(OUT, "summary.json"), "w"), indent=1, default=str)

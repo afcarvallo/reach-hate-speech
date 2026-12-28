@@ -1,13 +1,13 @@
-"""Piezas compartidas por los experimentos de revisión de REACH en el clúster.
+"""Shared pieces of the REACH revision experiments.
 
-- Rutas de datos y salidas (todo vive en $RX = ${RX}).
-- Mensajes de chat de los tres modos de generación:
-    codebook   -> prompt completo del especialista (mismo texto que usó GPT-4o)
-    ft_intent  -> modelo con el codebook internalizado: solo un tag del especialista
-    ft_joint   -> modelo con el codebook internalizado: una sola llamada devuelve los 5 juicios
-- Esquemas JSON para la decodificación estructurada de vLLM.
-- Construcción del texto T+G+J, copiada de reach-hate-speech/src/reach/dataset.py
-  para que la entrada del Longformer sea idéntica a la del paper.
+- Data and output paths (everything lives under $RX).
+- Chat messages for the three generation modes:
+    codebook   -> full specialist prompt (same text used with GPT-4o)
+    ft_intent  -> model with the internalized codebook: only a specialist tag
+    ft_joint   -> model with the internalized codebook: a single call returns the 5 judgments
+- JSON schemas for vLLM structured decoding.
+- Construction of the T+G+J text, copied from reach-hate-speech/src/reach/dataset.py
+  so that the Longformer input is identical to the paper's.
 """
 
 from __future__ import annotations
@@ -22,7 +22,7 @@ from reach_prompts import INTENTS, LABELS, SYSTEM_PROMPTS, build_user_prompt
 
 RX = os.environ.get("RX", "${RX}")
 
-# Datos originales (enriquecidos con GPT-4o) tal como están en data_paper/DATASETS.
+# Original data (enriched with GPT-4o) as stored in data_paper/DATASETS.
 GPT4O_FILES = {
     ("dh", "train"): "DH/DH_Train_meta_cot_one_shot_full.csv",
     ("dh", "test"): "DH/DH_test_meta_cot_one_shot_full.csv",
@@ -33,12 +33,12 @@ GPT4O_FILES = {
 LABEL2ID = {label: i for i, label in enumerate(LABELS)}
 ID2LABEL = {i: label for label, i in LABEL2ID.items()}
 
-# Columnas que se conservan de los CSV originales al regenerar la evidencia con otro generador.
+# Columns kept from the original CSVs when the evidence is regenerated with another generator.
 KEEP_COLS = ["text", "type"] + [f"is_{label}" for label in LABELS]
 
 
 def enriched_csv(generator: str, dataset: str, split: str) -> str:
-    """CSV enriquecido por `generator` ('gpt4o', 'qwen35_9b', 'llama31_8b', 'student_intent', ...)."""
+    """CSV enriched by `generator` ('gpt4o', 'qwen35_9b', 'llama31_8b', 'student_intent', ...)."""
     if generator == "gpt4o":
         return os.path.join(RX, "data", "gpt4o", GPT4O_FILES[(dataset, split)])
     return os.path.join(RX, "data", generator, f"{dataset}_{split}.csv")
@@ -49,11 +49,11 @@ def target_key(intent: str) -> str:
 
 
 # --------------------------------------------------------------------------
-# Mensajes de chat
+# Chat messages
 # --------------------------------------------------------------------------
 
 FT_SYSTEM_INTENT = "REACH specialist: {intent}. Return the JSON judgment."
-# Soft prompting: el mismo system genérico para los 5; lo único que distingue al especialista es su prefijo.
+# Soft prompting: the same generic system message for all 5; only the prefix tells the specialists apart.
 SP_SYSTEM = "Return the JSON judgment."
 FT_SYSTEM_JOINT = ("REACH specialists: derogation, animosity, dehumanization, threatening, support. "
                    "Return the JSON judgments.")
@@ -73,8 +73,8 @@ def messages_for(mode: str, text: str, intent: str | None = None) -> list[dict]:
 
 
 # --------------------------------------------------------------------------
-# Esquemas JSON (orden de claves = orden de generación, igual que los prompts:
-# veredicto, target, main_type, justificación, confianza)
+# JSON schemas (key order = generation order, as in the prompts:
+# verdict, target, main_type, justification, confidence)
 # --------------------------------------------------------------------------
 
 def _nullable_str() -> dict:
@@ -107,7 +107,7 @@ def joint_schema() -> dict:
 
 
 def ordered_judgment(intent: str, j: dict) -> dict:
-    """Reordena un juicio al orden del esquema (para los objetivos de SFT)."""
+    """Reorders a judgment to the schema order (for the SFT targets)."""
     tk = target_key(intent)
     target = j.get(tk, j.get("target_group", j.get("target_entity")))
     return {
@@ -120,7 +120,7 @@ def ordered_judgment(intent: str, j: dict) -> dict:
 
 
 def parse_output_cell(cell) -> dict | None:
-    """Las columnas `<intent>_output` de GPT-4o guardan un dict de Python en texto."""
+    """The GPT-4o `<intent>_output` columns store a Python dict as text."""
     if not isinstance(cell, str):
         return None
     for loader in (ast.literal_eval, json.loads):
@@ -133,8 +133,8 @@ def parse_output_cell(cell) -> dict | None:
 
 
 def flatten_judgment(intent: str, j: dict | None, max_just: int = 300) -> dict:
-    """Mismas columnas que los CSV publicados. La justificación se corta a 300 caracteres,
-    el mismo tope que el esquema pydantic usado con GPT-4o."""
+    """Same columns as the published CSVs. The justification is cut at 300 characters,
+    the same limit as the pydantic schema used with GPT-4o."""
     if not j:
         return {f"pred_{intent}": None, f"target_group_{intent}": None, f"main_type_{intent}": None,
                 f"justification_{intent}": None, f"confidence_{intent}": None}
@@ -154,7 +154,7 @@ def flatten_judgment(intent: str, j: dict | None, max_just: int = 300) -> dict:
 
 
 # --------------------------------------------------------------------------
-# Entrada del Longformer (idéntica a reach.dataset.build_tgj_text)
+# Longformer input (identical to reach.dataset.build_tgj_text)
 # --------------------------------------------------------------------------
 
 def evidence_lines(row: pd.Series) -> list[str]:
@@ -176,7 +176,7 @@ def load_labeled(csv_path: str) -> pd.DataFrame:
     df = pd.read_csv(csv_path)
     df["type"] = df["type"].astype(str).str.strip().str.lower()
     df = df[df["type"].isin(LABEL2ID)].reset_index(drop=True)
-    if "tgj_text" not in df.columns:  # los CSV de build_multi.py ya traen la entrada armada
+    if "tgj_text" not in df.columns:  # the build_multi.py CSVs already contain the built input
         df["tgj_text"] = df.apply(build_tgj_text, axis=1)
     df["plain_text"] = df["text"].astype(str)
     df["label_id"] = df["type"].map(LABEL2ID)

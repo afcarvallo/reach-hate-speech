@@ -44,4 +44,3 @@ All scripts read and write under `$RX`. Training uses seeds 42, 43, and 44.
 | `reach_prompts.py`, `common.py` | Specialist prompts and shared utilities | — |
 | `human_eval/` | Annotation and adjudication app, item sampling, and agreement (Cohen's kappa) | R1.1 |
 
-Comments in some scripts are in Spanish.

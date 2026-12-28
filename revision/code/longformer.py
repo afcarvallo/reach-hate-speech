@@ -1,15 +1,15 @@
-"""Longformer de REACH: entrenamiento y predicción con probabilidades por clase.
+"""REACH Longformer: training and prediction with per-class probabilities.
 
-Entradas posibles (--input):
-  tgj   texto + evidencia de los 5 especialistas (formato del paper)
-  text  solo el texto (sin LLM en inferencia)
+Possible inputs (--input):
+  tgj   text + evidence of the 5 specialists (paper format)
+  text  text only (no LLM at inference)
 
---rationale_dropout p: en entrenamiento, con probabilidad p la evidencia se reemplaza por el
-texto solo. El mismo modelo sirve con o sin rationales en inferencia ("rationales solo en
-entrenamiento" con p>0, evaluado con --input text) y como ambas etapas de la cascada.
+--rationale_dropout p: during training, with probability p the evidence is replaced by the
+text alone. The same model then works with or without rationales at inference ("rationales
+only in training" with p>0, evaluated with --input text) and as both stages of the cascade.
 
-Hiperparámetros por defecto = configs/config.yaml de reach-hate-speech (batch efectivo 16,
-lr 2e-5, 4 épocas, max_length 1024, 10 % de train estratificado para elegir la mejor época).
+Default hyperparameters = configs/config.yaml of reach-hate-speech (effective batch 16,
+lr 2e-5, 4 epochs, max_length 1024, a stratified 10% of train to select the best epoch).
 
   python longformer.py train --train_csv A.csv [B.csv ...] --input tgj --output_dir M
   python longformer.py predict --model_dir M --test_csv T.csv --input tgj --out_csv P.csv
@@ -34,8 +34,8 @@ from common import ID2LABEL, INTENTS, LABEL2ID, LABELS, load_labeled
 
 BASE = "allenai/longformer-base-4096"
 
-# Entradas de la ablación (Tabla II). tgj y text son las de siempre; el resto se arma con las mismas líneas
-# de evidence_lines, quitando el componente que falta.
+# Ablation inputs (Table II). tgj and text are the standard ones; the rest are built from the same
+# evidence_lines, dropping the missing component.
 COMPONENT_INPUTS = ("t", "g", "j", "tg", "tj", "gj")
 
 
@@ -69,7 +69,7 @@ def input_texts(df, mode):
 
 
 def apply_merge(df, merge):
-    """--merge_labels animosity:derogation -> tarea de 5 etiquetas de PLEAD (cabeza de 6, una clase sin ejemplos)."""
+    """--merge_labels animosity:derogation -> 5-label PLEAD task (6-way head, one class without examples)."""
     for pair in merge or []:
         a, b = pair.split(":")
         df.loc[df["type"] == a, "type"] = b
@@ -117,10 +117,10 @@ class WeightedTrainer(Trainer):
 def train(args):
     df = pd.concat([load_labeled(p) for p in args.train_csv], ignore_index=True)
     df = apply_merge(df, args.merge_labels)
-    # Mismo criterio que reach.train: 10 % estratificado de train para elegir la mejor época.
+    # Same criterion as reach.train: a stratified 10% of train to select the best epoch.
     eval_df = df.groupby("label_id").sample(frac=0.1, random_state=args.seed)
     train_df = df.drop(eval_df.index)
-    print(f"train {len(train_df)} | eval {len(eval_df)} | entrada {args.input} | dropout {args.rationale_dropout}",
+    print(f"train {len(train_df)} | eval {len(eval_df)} | input {args.input} | dropout {args.rationale_dropout}",
           flush=True)
 
     tok = AutoTokenizer.from_pretrained(args.base)
@@ -138,7 +138,7 @@ def train(args):
         w = np.where(counts > 0, counts.sum() / (len(LABELS) * np.maximum(counts, 1)), 0.0)
         WeightedTrainer.class_weights = torch.tensor(w, dtype=torch.float)
         tcls = WeightedTrainer
-        print("pesos por clase", dict(zip(LABELS, np.round(w, 3))), flush=True)
+        print("class weights", dict(zip(LABELS, np.round(w, 3))), flush=True)
     trainer = tcls(
         model=model, args=targs, compute_metrics=metrics, data_collator=DataCollatorWithPadding(tok),
         train_dataset=EncDataset(train_df, tok, args.max_len, args.input, args.rationale_dropout, args.seed),
@@ -149,11 +149,11 @@ def train(args):
     tok.save_pretrained(final)
     with open(os.path.join(final, "reach_train_args.json"), "w") as f:
         json.dump(vars(args), f, indent=2)
-    # Los checkpoints intermedios pesan ~600 MB cada uno; con el modelo final basta.
+    # Intermediate checkpoints take ~600 MB each; the final model is enough.
     for d in os.listdir(args.output_dir):
         if d.startswith("checkpoint-"):
             os.system(f"rm -rf '{os.path.join(args.output_dir, d)}'")
-    print(f"modelo guardado en {final}")
+    print(f"model saved to {final}")
 
 
 @torch.no_grad()
@@ -197,8 +197,8 @@ def predict(args):
         out[f"p_{label}"] = probs[:, k]
     out["pred"] = [ID2LABEL[i] for i in probs.argmax(1)]
     if args.mask:
-        # Enmascarar la evidencia del especialista de la clase predicha (y, como control, la de otro
-        # especialista elegido al azar) y volver a predecir: ¿cambia la etiqueta?
+        # Mask the evidence of the specialist for the predicted class (and, as a control, that of another
+        # randomly chosen specialist) and predict again: does the label change?
         rng = np.random.default_rng(0)
         rows = list(df.iterrows())
         sel = [p if p != "none" else None for p in out["pred"]]
@@ -234,7 +234,7 @@ def main():
     t.add_argument("--epochs", type=float, default=4.0)
     t.add_argument("--max_len", type=int, default=1024)
     t.add_argument("--seed", type=int, default=42)
-    t.add_argument("--base", default=BASE, help="checkpoint base (p. ej. roberta-base para la fila RoBERTa)")
+    t.add_argument("--base", default=BASE, help="base checkpoint (e.g. roberta-base for the RoBERTa row)")
     t.add_argument("--merge_labels", nargs="*", default=None)
     t.add_argument("--class_weight", choices=["none", "balanced"], default="none")
     p = sub.add_parser("predict")
@@ -246,7 +246,7 @@ def main():
     p.add_argument("--batch_size", type=int, default=32)
     p.add_argument("--n_rows", type=int, default=None)
     p.add_argument("--merge_labels", nargs="*", default=None)
-    p.add_argument("--mask", action="store_true", help="re-predice enmascarando la evidencia del especialista elegido")
+    p.add_argument("--mask", action="store_true", help="re-predict after masking the evidence of the chosen specialist")
     args = ap.parse_args()
     train(args) if args.cmd == "train" else predict(args)
 

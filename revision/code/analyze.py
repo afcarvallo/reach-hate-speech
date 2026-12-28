@@ -1,12 +1,12 @@
-"""Análisis local (Mac, sin GPU ni modelos) de los resultados traídos con a copy of the cluster results.
+"""Local analysis (no GPU or models needed) of a copy of the cluster results.
 
-Lee results_revision/ y escribe results_revision/tables/ y results_revision/figures/:
-  1. metrics.csv/.tex       Acc / Macro-F1 / Weighted-F1 (+ IC 95 % bootstrap) de cada predicción
-  2. generators.csv         acuerdo de cada generador abierto con GPT-4o por especialista (acuerdo, kappa)
-                            y F1 de su veredicto binario contra la etiqueta gold
-  3. cascade.csv + figura   cascada por confianza: el % de mensajes con menor confianza de la etapa 1
-                            (solo texto) pasa a la etapa 2 (con rationales); F1 vs llamadas al LLM
-  4. cost.csv/.tex          llamadas, tokens por mensaje y throughput en 1 H100
+Reads results_revision/ and writes results_revision/tables/ and results_revision/figures/:
+  1. metrics.csv/.tex       Acc / Macro-F1 / Weighted-F1 (+ 95% bootstrap CI) of each prediction file
+  2. generators.csv         agreement of each open generator with GPT-4o per specialist (agreement, kappa)
+                            and F1 of its binary verdict against the gold label
+  3. cascade.csv + figure   confidence cascade: the % of messages with the lowest stage-1 confidence
+                            (text only) goes to stage 2 (with rationales); F1 vs LLM calls
+  4. cost.csv/.tex          calls, tokens per message and throughput on one H100
 
   ~/anaconda3/bin/python analyze.py
 """
@@ -61,7 +61,7 @@ def load_pred(path):
 
 
 def split_seed(cls):
-    """'tgj_gpt4o_s43' -> ('tgj_gpt4o', 43); sin sufijo = corrida principal, seed 42."""
+    """'tgj_gpt4o_s43' -> ('tgj_gpt4o', 43); no suffix = main run, seed 42."""
     m = SEED_RE.search(cls)
     return (cls[:m.start()], int(m.group(1))) if m else (cls, 42)
 
@@ -71,7 +71,7 @@ def metrics_table():
     for path in sorted(glob.glob(os.path.join(RES, "preds", "*", "*__*__*.csv"))):
         ds, cls, ev, inp, df = load_pred(path)
         base, cls_seed = split_seed(cls)
-        ev, gen_seed = split_seed(ev)  # seeds del generador entrenado (LoRA / soft prompt) van en la evidencia
+        ev, gen_seed = split_seed(ev)  # seeds of the trained generator (LoRA / soft prompt) are part of the evidence name
         seed = 42 if cls_seed == gen_seed == 42 else None
         a, m, w = scores(df["type"], df["pred"])
         lo, hi = bootstrap(df["type"], df["pred"]) if seed == 42 else (np.full(3, np.nan), np.full(3, np.nan))
@@ -81,13 +81,13 @@ def metrics_table():
                          weighted_hi=hi[2]))
     t = pd.DataFrame(rows)
     if t.empty:
-        print("sin predicciones todavía")
+        print("no predictions yet")
         return t
     t.to_csv(os.path.join(TAB, "metrics_all_seeds.csv"), index=False)
-    # Media ± desviación entre seeds. Dos fuentes de variación, por separado:
-    #   variation=classifier  seeds del Longformer (42/43/44) con la evidencia de la seed 42
-    #   variation=generator   seeds del LoRA / soft prompt (42/43/44) con el clasificador fijo seed 42
-    # (las generaciones de los LLM son con temperatura 0: no hay variación de muestreo)
+    # Mean ± s.d. across seeds. Two sources of variation, reported separately:
+    #   variation=classifier  Longformer seeds (42/43/44) with the seed-42 evidence
+    #   variation=generator   LoRA / soft-prompt seeds (42/43/44) with the classifier fixed at seed 42
+    # (LLM generations use temperature 0: there is no sampling variation)
     by_cls = t[t["gen_seed"] == 42].assign(variation="classifier", s=lambda x: x["cls_seed"])
     by_gen = t[(t["cls_seed"] == 42) & t["evidence"].isin(t.loc[t["gen_seed"] != 42, "evidence"].unique())]
     by_gen = by_gen.assign(variation="generator", s=lambda x: x["gen_seed"])
@@ -115,10 +115,10 @@ def generators_table():
         gen = os.path.basename(os.path.dirname(path))
         ds = os.path.basename(path).split("_")[0]
         g, ref = pd.read_csv(path), pd.read_csv(GPT4O_TEST[ds])
-        if "pred_derogation" not in g.columns:  # entradas multi-generador: no son un generador
+        if "pred_derogation" not in g.columns:  # multi-generator inputs are not a single generator
             continue
         if len(g) != len(ref) or not (g["text"].astype(str).values == ref["text"].astype(str).values).all():
-            print(f"[aviso] {path}: filas no alineadas con GPT-4o, se omite")
+            print(f"[warning] {path}: rows not aligned with GPT-4o, skipped")
             continue
         for i in INTENTS:
             ok = g[f"pred_{i}"].notna() & ref[f"pred_{i}"].notna()
@@ -138,8 +138,8 @@ def generators_table():
 
 
 def cascade_table():
-    """Etapa 1: modelo sin LLM (text_only o drop50 con entrada texto). Etapa 2: modelo con rationales.
-    Para cada presupuesto b, el b % de mensajes con menor confianza (max prob) de la etapa 1 va a la etapa 2."""
+    """Stage 1: model without the LLM (text_only, or drop50 with text input). Stage 2: model with rationales.
+    For each budget b, the b% of messages with the lowest stage-1 confidence (max prob) go to stage 2."""
     budgets = np.round(np.arange(0, 1.0001, 0.05), 2)
     stage1 = ["text_only__gpt4o__text", "drop50__gpt4o__text"]
     rows = []
@@ -179,7 +179,7 @@ def cascade_table():
             fig, ax = plt.subplots(figsize=(5, 3.6))
             for (s1, s2), h in g.groupby(["stage1", "stage2"]):
                 ax.plot(100 * h["routed"], h["macro_f1"], marker=".", label=f"{s1.split('__')[0]} → {s2.replace('__tgj', '')}")
-            ax.set_xlabel("% de mensajes enviados a los 5 especialistas")
+            ax.set_xlabel("% of messages sent to the 5 specialists")
             ax.set_ylabel("Macro-F1")
             ax.set_title(ds.upper())
             ax.grid(alpha=.3)
@@ -221,8 +221,8 @@ def cost_table():
 def main():
     os.makedirs(TAB, exist_ok=True)
     os.makedirs(FIG, exist_ok=True)
-    for name, fn in (("MÉTRICAS", metrics_table), ("GENERADORES vs GPT-4o", generators_table),
-                     ("CASCADA (macro-F1 por % enviado al LLM)", cascade_table), ("COSTO", cost_table)):
+    for name, fn in (("METRICS", metrics_table), ("GENERADORES vs GPT-4o", generators_table),
+                     ("CASCADE (macro-F1 by % sent to the LLM)", cascade_table), ("COSTO", cost_table)):
         print(f"\n===== {name} =====")
         fn()
 

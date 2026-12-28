@@ -1,17 +1,17 @@
-"""Regenera la evidencia T+G+J con un LLM abierto servido por vLLM (offline, una GPU).
+"""Regenerates the T+G+J evidence with an open LLM served by vLLM (offline, one GPU).
 
-Modos (ver common.messages_for):
-  codebook   5 llamadas por mensaje con el prompt completo de cada especialista
-  ft_intent  5 llamadas por mensaje con el modelo afinado (LoRA), sin codebook
-  ft_joint   1 llamada por mensaje con el modelo afinado, devuelve los 5 juicios
+Modes (see common.messages_for):
+  codebook   5 calls per message with each specialist's full prompt
+  ft_intent  5 calls per message with the fine-tuned model (LoRA), no codebook
+  ft_joint   1 call per message with the fine-tuned model, returns the 5 judgments
 
-La salida tiene las mismas columnas que los CSV de GPT-4o (pred_/target_group_/main_type_/
-justification_/confidence_<intent>), así que entra directo al Longformer. Además guarda la
-salida cruda, los tokens de prompt y de salida por mensaje, y un .stats.json con tiempos
-para la tabla de costo de inferencia.
+The output has the same columns as the GPT-4o CSVs (pred_/target_group_/main_type_/
+justification_/confidence_<intent>), so it feeds the Longformer directly. It also stores the
+raw output, prompt and output tokens per message, and a .stats.json with timings for the
+inference-cost table.
 
-Se procesa por bloques de filas y cada bloque queda en disco: si el job se corta, al
-relanzarlo se retoma desde el último bloque terminado.
+Rows are processed in chunks and each chunk is written to disk: if the job stops, a relaunch
+resumes from the last finished chunk.
 
   python enrich_vllm.py --model Qwen/Qwen3.5-9B --mode codebook \
       --input $RX/data/gpt4o/PLEAD/PLEAD_Test_meta_cot_one_shot_full.csv \
@@ -39,7 +39,7 @@ def build_llm(args):
               gpu_memory_utilization=args.gpu_mem, enable_prefix_caching=True, seed=0,
               tensor_parallel_size=args.tp)
     archs = AutoConfig.from_pretrained(args.model).architectures or []
-    if any("ConditionalGeneration" in a for a in archs):  # Qwen3.5 es multimodal: sin encoder de imagen
+    if any("ConditionalGeneration" in a for a in archs):  # Qwen3.5 is multimodal: load it without the image encoder
         kw["limit_mm_per_prompt"] = {"image": 0, "video": 0}
     if args.lora:
         kw.update(enable_lora=True, max_lora_rank=args.max_lora_rank, max_loras=1)
@@ -86,7 +86,7 @@ def run_chunk(llm, args, texts: list[str]):
             obj = json.loads(raw)
         except json.JSONDecodeError:
             obj, fails = None, fails + 1
-        if intent is None:  # modo conjunto: un objeto con los cinco juicios
+        if intent is None:  # joint mode: one object with the five judgments
             rows[r]["raw_joint"] = raw
             for i in INTENTS:
                 rows[r].update(flatten_judgment(i, (obj or {}).get(i)))
@@ -108,16 +108,16 @@ def main():
     ap.add_argument("--output", required=True)
     ap.add_argument("--lora", default=None, help="Adaptador LoRA (modos ft_*).")
     ap.add_argument("--max_lora_rank", type=int, default=16)
-    ap.add_argument("--n_rows", type=int, default=None, help="Solo las primeras N filas (pruebas).")
+    ap.add_argument("--n_rows", type=int, default=None, help="Only the first N rows (testing).")
     ap.add_argument("--chunk_rows", type=int, default=2000)
-    ap.add_argument("--max_tokens", type=int, default=400, help="Por juicio; el modo conjunto usa 5x.")
+    ap.add_argument("--max_tokens", type=int, default=400, help="Per judgment; joint mode uses 5x.")
     ap.add_argument("--max_model_len", type=int, default=6144)
     ap.add_argument("--gpu_mem", type=float, default=0.88)
-    ap.add_argument("--tp", type=int, default=1, help="GPUs para tensor parallel (modelos grandes).")
+    ap.add_argument("--tp", type=int, default=1, help="GPUs for tensor parallelism (large models).")
     args = ap.parse_args()
 
     if args.mode.startswith("ft_") and not args.lora:
-        ap.error("los modos ft_* requieren --lora")
+        ap.error("ft_* modes require --lora")
 
     src = pd.read_csv(args.input)
     if args.n_rows:
@@ -158,7 +158,7 @@ def main():
     with open(args.output + ".stats.json", "w") as f:
         json.dump(tot, f, indent=2)
     missing = df[[f"pred_{i}" for i in INTENTS]].isna().any(axis=1).sum()
-    print(f"Guardado {args.output}: {len(df)} filas, {missing} con algún juicio faltante")
+    print(f"Saved {args.output}: {len(df)} rows, {missing} with a missing judgment")
     print(json.dumps(tot, indent=2))
 
 

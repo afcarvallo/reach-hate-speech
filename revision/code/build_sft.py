@@ -1,11 +1,11 @@
-"""Arma los datos de SFT para internalizar el codebook en un LLM abierto.
+"""Builds the SFT data to internalize the codebook in an open LLM.
 
-Objetivo = el JSON que devolvió GPT-4o (columnas `<intent>_output` de los CSV de train) para
-el mismo texto; el prompt NO incluye el codebook, solo un tag del especialista. Solo se usan
-los splits de train de DH y PLEAD (los test nunca se tocan).
+Target = the JSON returned by GPT-4o (`<intent>_output` columns of the train CSVs) for the
+same text; the prompt does NOT include the codebook, only a specialist tag. Only the DH and
+PLEAD train splits are used (the test sets are never touched).
 
-  ft_intent: una fila por (texto, especialista)  -> 5 llamadas cortas en inferencia
-  ft_joint:  una fila por texto con los 5 juicios -> 1 llamada en inferencia
+  ft_intent: one row per (text, specialist)         -> 5 short calls at inference
+  ft_joint:  one row per text with the 5 judgments  -> 1 call at inference
 
   python build_sft.py --out_dir $RX/sft
 """
@@ -56,7 +56,7 @@ def main():
             for r in rows:
                 f.write(json.dumps(r, ensure_ascii=False) + "\n")
         print(f"{path}: {len(rows)} ejemplos")
-    print(f"juicios descartados (sin salida válida de GPT-4o): {skipped}")
+    print(f"judgments dropped (no valid GPT-4o output): {skipped}")
 
 
 if __name__ == "__main__":

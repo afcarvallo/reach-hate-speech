@@ -1,7 +1,7 @@
-"""Un backbone distinto por especialista (R1.4), armado desde las salidas ya cacheadas (sin generar nada).
+"""A different backbone per specialist (R1.4), built from cached outputs (nothing is generated).
 
-Para cada especialista toma target_group_<intent> y justification_<intent> del generador asignado y arma
-la misma entrada T+G+J del paper. Escribe $RX/data/<name>/<ds>_<split>.csv.
+For each specialist it takes target_group_<intent> and justification_<intent> from the assigned generator and
+builds the same T+G+J input as in the paper. Writes $RX/data/<name>/<ds>_<split>.csv.
 
   python build_mix.py --name mix_open --assign derogation=qwen35_27b animosity=qwen35_9b \
       dehumanization=llama31_8b threatening=qwen35_27b support=qwen35_9b
@@ -20,7 +20,7 @@ from common import INTENTS, KEEP_COLS, build_tgj_text, enriched_csv
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--name", required=True)
-    ap.add_argument("--assign", nargs=5, required=True, help="intent=generador para los 5 especialistas")
+    ap.add_argument("--assign", nargs=5, required=True, help="intent=generator for the 5 specialists")
     ap.add_argument("--datasets", nargs="+", default=["plead", "dh"])
     ap.add_argument("--splits", nargs="+", default=["train", "test"])
     args = ap.parse_args()

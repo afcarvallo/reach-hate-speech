@@ -1,9 +1,9 @@
-"""Entrada del Longformer con las justificaciones de varios generadores a la vez.
+"""Longformer input with the rationales of several generators at once.
 
-Para cada mensaje concatena la evidencia de los 5 especialistas de cada generador, en bloques
-numerados (sin el nombre del modelo):
+For each message it concatenates the evidence of the 5 specialists of each generator, in numbered
+blocks (without the model name):
 
-    <texto>
+    <text>
 
     [evidence 1]
     [derogation] target_group="..." | justification="..."
@@ -11,8 +11,8 @@ numerados (sin el nombre del modelo):
     [evidence 2]
     ...
 
-Escribe $RX/data/<name>/<ds>_<split>.csv con las columnas de etiqueta y `tgj_text` ya armado
-(common.load_labeled lo usa tal cual).
+Writes $RX/data/<name>/<ds>_<split>.csv with the label columns and a ready-made `tgj_text`
+(common.load_labeled uses it as is).
 
   python build_multi.py --name multi_g4o_q9b --gens gpt4o qwen35_9b
 """
@@ -41,7 +41,7 @@ def main():
             ref = dfs[0]["text"].astype(str).values
             for g, d in zip(args.gens, dfs):
                 if len(d) != len(ref) or not (d["text"].astype(str).values == ref).all():
-                    raise SystemExit(f"{g} {ds} {split}: filas no alineadas con {args.gens[0]}")
+                    raise SystemExit(f"{g} {ds} {split}: rows not aligned with {args.gens[0]}")
             out = dfs[0][[c for c in KEEP_COLS if c in dfs[0].columns]].copy()
             texts = []
             for r in range(len(out)):
