@@ -10,7 +10,7 @@
   A7 bootstrap pareado (10.000) y McNemar para las comparaciones principales; IC por clase -> R1.6, R3.6
   A8 tokens reales de los prompts de los especialistas con el tokenizador de GPT-4o (o200k) -> R1.2, R3.3
 
-Lee $RX/data/gpt4o y $RX/preds; escribe $RX/audit/. Corre con slurm/audit.sbatch (qos cpu-only).
+Lee $RX/data/gpt4o y $RX/preds; escribe $RX/audit/. Corre en CPU.
 """
 
 from __future__ import annotations

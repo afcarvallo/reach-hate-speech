@@ -6,8 +6,7 @@ seeds 42/43/44). Replaces the November-prediction numbers of audit.py A7 in the 
   S2 per-class F1: mean and s.d. over the three seeds, bootstrap 95% CI on seed 42; same for the class-weighted model
   S3 masking (PLEAD and DH): share of abusive predictions that change when the selected / a random other rationale
      is masked
-Writes $RX/audit/final_stats.json and prints a summary. Runs on CPU (slurm cpu-only or the login node is not allowed:
-use sbatch).
+Writes $RX/audit/final_stats.json and prints a summary. Runs on CPU.
 """
 
 from __future__ import annotations
