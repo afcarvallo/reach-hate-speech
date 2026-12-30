@@ -42,5 +42,5 @@ All scripts read and write under `$RX`. Training uses seeds 42, 43, and 44.
 | `enrich_vllm.py`, `build_multi.py`, `build_mix.py` | Open-weight backbones, combined rationales, one backbone per specialist | R1.4, R1.2 |
 | `build_sft.py`, `sft_lora.py` | Distilled open-weight specialists (S6) | R1.2 |
 | `reach_prompts.py`, `common.py` | Specialist prompts and shared utilities | — |
-| `human_eval/` | Annotation and adjudication app, item sampling, and agreement (Cohen's kappa) | R1.1 |
+| `human_eval/` | Annotation and adjudication app (simplified release version), item sampling, and agreement (Cohen's kappa) | R1.1 |
 
